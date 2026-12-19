@@ -1,0 +1,213 @@
+@import "tailwindcss";
+
+/* Theme tokens. Every theme sets the same variables; components only use these. */
+@theme inline {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-serif: "Fraunces Variable", ui-serif, Georgia, serif;
+
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-2: var(--accent-2);
+  --color-on-accent: var(--on-accent);
+  --color-other: var(--other);
+  --color-on-other: var(--on-other);
+  --color-star: var(--star);
+  --color-danger: var(--danger);
+}
+
+:root,
+[data-theme="midnight"] {
+  color-scheme: dark;
+  --bg: #0b0a12;
+  --surface: #15131f;
+  --surface-2: #1e1b2b;
+  --line: #2a2639;
+  --fg: #f4f2fa;
+  --muted: #9a94b0;
+  --accent: #f43f5e;
+  --accent-2: #8b5cf6;
+  --on-accent: #ffffff;
+  --other: #221f31;
+  --on-other: #f4f2fa;
+  --star: #fbbf24;
+  --danger: #fb7185;
+}
+
+[data-theme="classic"] {
+  color-scheme: light;
+  --bg: #f7f7fb;
+  --surface: #ffffff;
+  --surface-2: #eef0f6;
+  --line: #e2e4ee;
+  --fg: #16151d;
+  --muted: #6b6a7b;
+  --accent: #3b82f6;
+  --accent-2: #6366f1;
+  --on-accent: #ffffff;
+  --other: #ebedf4;
+  --on-other: #16151d;
+  --star: #d97706;
+  --danger: #e11d48;
+}
+
+/* Love, Fight and Sorry carry over the palettes from the original Tailwind config. */
+[data-theme="love"] {
+  color-scheme: light;
+  --bg: #fff1f3;
+  --surface: #ffffff;
+  --surface-2: #ffe4e8;
+  --line: #fecdd6;
+  --fg: #3b0a17;
+  --muted: #9f4a5d;
+  --accent: #ff4d4d;
+  --accent-2: #ff1a8c;
+  --on-accent: #ffffff;
+  --other: #ffe0e6;
+  --on-other: #3b0a17;
+  --star: #e11d48;
+  --danger: #be123c;
+}
+
+[data-theme="fight"] {
+  color-scheme: dark;
+  --bg: #120506;
+  --surface: #1d0809;
+  --surface-2: #2a0c0e;
+  --line: #3d1215;
+  --fg: #ffe9e9;
+  --muted: #c78a8a;
+  --accent: #cc0000;
+  --accent-2: #ff6666;
+  --on-accent: #ffffff;
+  --other: #2b0e10;
+  --on-other: #ffe9e9;
+  --star: #ffcccc;
+  --danger: #ff8080;
+}
+
+[data-theme="sorry"] {
+  color-scheme: light;
+  --bg: #eef3f9;
+  --surface: #ffffff;
+  --surface-2: #e1e9f3;
+  --line: #cfdbe8;
+  --fg: #1b2a38;
+  --muted: #587087;
+  --accent: #4d7a9a;
+  --accent-2: #7a9ec2;
+  --on-accent: #ffffff;
+  --other: #dce6f1;
+  --on-other: #1b2a38;
+  --star: #b07d1a;
+  --danger: #b4415b;
+}
+
+[data-theme="sunset"] {
+  color-scheme: dark;
+  --bg: #170c16;
+  --surface: #221320;
+  --surface-2: #2e1a2b;
+  --line: #3e2439;
+  --fg: #fff3ea;
+  --muted: #c9a6b4;
+  --accent: #fb923c;
+  --accent-2: #db2777;
+  --on-accent: #ffffff;
+  --other: #2f1b2c;
+  --on-other: #fff3ea;
+  --star: #fde047;
+  --danger: #fb7185;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.bg-accent-gradient {
+  background-image: linear-gradient(135deg, var(--accent), var(--accent-2));
+}
+
+.text-accent-gradient {
+  background-image: linear-gradient(135deg, var(--accent), var(--accent-2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.ring-story {
+  background: conic-gradient(from 210deg, var(--accent), var(--accent-2), var(--star), var(--accent));
+}
+
+.scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+.pt-safe { padding-top: max(env(safe-area-inset-top), 0px); }
+.pb-safe { padding-bottom: max(env(safe-area-inset-bottom), 0px); }
+
+/* Login backdrop: a night sky over Verona. */
+.night-sky {
+  background:
+    radial-gradient(1200px 600px at 80% -10%, rgba(139, 92, 246, 0.35), transparent 60%),
+    radial-gradient(900px 500px at -10% 110%, rgba(244, 63, 94, 0.28), transparent 60%),
+    linear-gradient(180deg, #07060d 0%, #0d0a1a 55%, #140b1c 100%);
+}
+
+@keyframes twinkle {
+  0%, 100% { opacity: 0.25; transform: scale(0.9); }
+  50% { opacity: 1; transform: scale(1.1); }
+}
+
+@keyframes float-up {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes heart-beat {
+  0%, 100% { transform: scale(1); }
+  15% { transform: scale(1.18); }
+  30% { transform: scale(1); }
+  45% { transform: scale(1.12); }
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-6px); }
+  40%, 80% { transform: translateX(6px); }
+}
+
+@keyframes pop-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.animate-twinkle { animation: twinkle 3.2s ease-in-out infinite; }
+.animate-float-up { animation: float-up 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.animate-heart { animation: heart-beat 2.4s ease-in-out infinite; }
+.animate-shake { animation: shake 0.4s ease-in-out; }
+.animate-pop { animation: pop-in 0.22s ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

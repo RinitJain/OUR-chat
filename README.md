@@ -1,62 +1,64 @@
-# WhatsApp Clone
+# OURchat
 
-This is a personalized WhatsApp clone built using React, TypeScript, and Tailwind CSS. The application is designed exclusively for two users and features a modern, mobile-friendly interface with smooth animations.
+A private chat for two. Every message disappears 24 hours after it's sent, unless one of you stars it, and then it's kept forever.
 
-## Features
+**Stack:** Vite · React 19 · TypeScript · Tailwind CSS 4 · Firebase (Auth, Firestore, Cloud Functions) · Vercel.
 
-### Authentication
-- Direct login (No sign-up)
-- Hardcoded or Firebase Auth (email/password)
+## What's in v2
 
-### Chat UI
-- Bubble-style chat design with animated message appearance
-- Display typing indicators
-- Show "last seen" and profile picture
-- Read receipts (✓✓ for seen messages)
-- Support for text, images, GIFs, and voice messages
+- **Login:** the Romeo & Juliet night-sky page, with a show/hide password toggle and a password reset by email. The fields carry the right `autocomplete` hints, so Chrome and other password managers save and suggest passwords properly.
+- **Chat:** gradient bubbles, replies (tap a quote to jump to the original), day separators, and a timer under every unstarred message. Tap the hourglass, or double-tap the message, to keep it. Messages from the other person arrive live.
+- **Memories:** everything starred, grouped by month, with a note on each and a "Disappearing soon" row with one-tap Keep.
+- **Settings:** six themes (Midnight, Classic, Love, Fight, Sorry, Sunset), a password change, a plain list of how OURchat keeps things, and log out.
 
-### Modes
-- **Love Mode ❤️**: Pinkish theme with heart animations
-- **Fight Mode ⚡**: Dark-red theme with shaking chat bubbles
-- **Sorry Mode 😢**: Blue-gray theme with sad face animation
-- Custom Themes: Option to set custom colors
+### The rules it keeps
 
-### Extra Features
-- Date Countdown: Countdown timer for the next meetup
-- Love Meter: Shows total messages exchanged
-- Stickers & GIFs: Custom emojis and love stickers
+| Promise | How |
+|---|---|
+| 24h auto-delete | Unchanged. Only the server cleanup deletes: every 6 hours it removes messages that aren't starred and are older than 24 hours. The app never deletes anything. |
+| Star to keep | `star: true` is never deleted. Unstarring a message older than 24 hours always asks first. |
+| Zero message loss | The app writes to the same `messages` collection in the same shape the old app reads (`sender`, `text`, `replyTo`, `timestamp`, `star`). New fields are only added alongside. It reads both old message shapes. Unsent messages are queued on the device and sent when you're back online, and each message has a client-chosen id, so a retry can't send it twice. Log out won't wipe a device that still has unsent messages. |
 
-## Technical Requirements
-- **Frontend**: React with TypeScript, Tailwind CSS
-- **Animations**: Framer Motion for smooth transitions
-- **Mobile-friendly**: Responsive for both Android & iOS
-- **Backend (Optional)**: Firebase Firestore for chat storage
-- **Deployment**: Host frontend on Vercel
+### Password security (the Chrome "password leaked" warning)
 
-## Setup Instructions
+That warning comes from Google Password Checkup: the password **saved in Chrome** has appeared in a data breach somewhere, or is weak or reused. OURchat never stores passwords; Firebase keeps only a hash. The fix is a new, unique password, which **Settings → Password** now makes easy:
 
-1. Clone the repository:
-   ```
-   git clone <repository-url>
-   cd whatsapp-clone
-   ```
+- at least 12 characters, not containing your name or email, no common passwords or keyboard runs;
+- a **Suggest a strong password** button (a 20-character random password);
+- a check against known breaches (Have I Been Pwned, k-anonymity: only the first 5 characters of a SHA-1 hash leave the device);
+- it asks for the current password again before changing anything.
 
-2. Install dependencies:
-   ```
-   npm install
-   ```
+## Develop
 
-3. Start the development server:
-   ```
-   npm start
-   ```
+```bash
+npm install
+cp .env.example .env.local      # fill in the Firebase web config
+npm run dev
+```
 
-4. Open your browser and navigate to `http://localhost:3000`.
+The Vercel project already has the Firebase config as `REACT_APP_FIREBASE_*`. Vite accepts that prefix, so no Vercel setting has to change.
 
-## Contributing
+## Test
 
-Feel free to submit issues or pull requests for improvements and features. 
+```bash
+npm test             # unit tests: message model, 24h rule, password rules, breach check
+npm run test:firebase  # emulator: security rules + cleanup function   (needs Java 25)
+npm run test:e2e       # emulator: the real app in Chromium, end to end (needs Java 25 + Playwright)
+```
 
-## License
+The emulator tests never touch production; they refuse to run without `FIRESTORE_EMULATOR_HOST`.
+The end-to-end run signs in, checks both old message shapes, sends, replies, stars, sends while offline, then checks the message arrives exactly once. It also adds a memory note, changes the password, signs in again with it, and confirms the app deleted nothing.
 
-This project is licensed under the MIT License.
+## Deploy
+
+- **Front end (Vercel):** `vercel.json` sets the Vite build, SPA routing, and security headers (CSP, HSTS, `X-Frame-Options: DENY`, a tight Permissions-Policy, `noindex`), with long caching for hashed assets. Every branch gets a preview; production only changes when `main` changes.
+- **Cleanup function (`functions/`):** moved to **Node 22** (Node 18 was decommissioned by Google), with the same name, schedule and rule, so it deploys in place. It no longer logs message text, only counts. It has a dry-run mode (`CLEANUP_DRY_RUN=true`) and deletes a message's media folder along with the message.
+- **Security rules (`firebase/firestore.rules`):** a **draft** that lets only your two accounts read or write. It accepts the old app's writes, allows only `star` and `caption` to change, and refuses every delete from an app. It's deliberately **not** wired into `firebase.json`.
+
+### Needs Rinit's yes before production (nothing here has been done)
+
+1. Back up the messages (plan phase 1).
+2. Deploy the cleanup function: dry run first, then for real (`firebase deploy --only functions`).
+3. Put your two real user IDs into `firebase/firestore.rules`, run `npm run test:firebase`, then publish the rules.
+4. In the Firebase console, turn on **email enumeration protection** and turn off **public sign-ups** for email/password.
+5. Merge to `main` to make v2 the production site.
