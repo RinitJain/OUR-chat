@@ -1,0 +1,61 @@
+rules_version = '2';
+
+// DRAFT. Not deployed, and deliberately not referenced from firebase.json, so
+// a `firebase deploy` can't publish it by accident. Before publishing:
+//   1. Replace the two placeholder uids below with the real ones
+//      (Firebase console > Authentication > Users > User UID).
+//   2. Run the emulator tests: npm run test:firebase
+//   3. Publish only with Rinit's yes (plan Phase 3).
+//
+// Both the old app and the new app must keep working under these rules.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isMember() {
+      return request.auth != null
+        && request.auth.uid in ['ROMEO_UID_PLACEHOLDER', 'JULIET_UID_PLACEHOLDER'];
+    }
+
+    function optionalString(d, key, max) {
+      return !(key in d) || d[key] == null || (d[key] is string && d[key].size() <= max);
+    }
+
+    // A new message from either app. The old app writes sender, text,
+    // replyTo, timestamp and star; the new app adds the rest.
+    function validNewMessage(d) {
+      return d.keys().hasAll(['text', 'timestamp', 'star'])
+        && d.keys().hasOnly(['sender', 'text', 'replyTo', 'timestamp', 'star',
+                             'senderUid', 'type', 'schemaVersion', 'replyPreview', 'caption'])
+        && d.text is string && d.text.size() > 0 && d.text.size() <= 50000
+        && d.timestamp == request.time
+        && d.star == false
+        && optionalString(d, 'sender', 320)
+        && optionalString(d, 'replyTo', 64)
+        && optionalString(d, 'caption', 500)
+        && (!('senderUid' in d) || d.senderUid == request.auth.uid)
+        && (!('type' in d) || d.type in ['text', 'image', 'video'])
+        && (!('replyPreview' in d) || (d.replyPreview is map
+              && d.replyPreview.keys().hasOnly(['text', 'sender'])
+              && d.replyPreview.text is string && d.replyPreview.text.size() <= 280));
+    }
+
+    match /messages/{messageId} {
+      allow read: if isMember();
+      allow create: if isMember() && validNewMessage(request.resource.data);
+
+      // Only the star and the memory caption can change after sending.
+      allow update: if isMember()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['star', 'caption'])
+        && request.resource.data.star is bool
+        && optionalString(request.resource.data, 'caption', 500);
+
+      // Nobody deletes from the app. Only the server cleanup (Admin SDK,
+      // which bypasses rules) removes unstarred messages after 24 hours.
+      allow delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

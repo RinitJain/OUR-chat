@@ -1,8 +1,8 @@
 {
   "compilerOptions": {
-    "target": "ES6", // ES6 is more commonly used, but ES2017 should work too.
+    "target": "ES2022",
     "module": "commonjs", // Use commonjs for Node.js compatibility
-    "lib": ["es2017"], // Make sure it includes ES2017 for modern JavaScript features
+    "lib": ["ES2022"],
     "outDir": "lib", // Specifies the folder for compiled files
     "esModuleInterop": true, // Allow for default imports in commonjs modules
     "skipLibCheck": true, // Skip library checks to avoid issues like the one with Int32Array
