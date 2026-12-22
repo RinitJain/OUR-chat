@@ -12,18 +12,19 @@ import {
   persistentMultipleTabManager,
 } from "firebase/firestore";
 
-const env = import.meta.env;
+// Read each variable by its full name. Passing `import.meta.env` around as an
+// object makes Vite embed every build variable in the public bundle.
 
 const firebaseConfig = {
-  apiKey: env.REACT_APP_FIREBASE_API_KEY ?? env.VITE_FIREBASE_API_KEY,
-  authDomain: env.REACT_APP_FIREBASE_AUTH_DOMAIN ?? env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: env.REACT_APP_FIREBASE_PROJECT_ID ?? env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: env.REACT_APP_FIREBASE_STORAGE_BUCKET ?? env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: env.REACT_APP_FIREBASE_MESSAGING_SENDER_ID ?? env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: env.REACT_APP_FIREBASE_APP_ID ?? env.VITE_FIREBASE_APP_ID,
+  apiKey: import.meta.env.REACT_APP_FIREBASE_API_KEY ?? import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.REACT_APP_FIREBASE_AUTH_DOMAIN ?? import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: import.meta.env.REACT_APP_FIREBASE_PROJECT_ID ?? import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: import.meta.env.REACT_APP_FIREBASE_STORAGE_BUCKET ?? import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: import.meta.env.REACT_APP_FIREBASE_MESSAGING_SENDER_ID ?? import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: import.meta.env.REACT_APP_FIREBASE_APP_ID ?? import.meta.env.VITE_FIREBASE_APP_ID,
 };
 
-export const usingEmulators = env.VITE_USE_EMULATORS === "true";
+export const usingEmulators = import.meta.env.VITE_USE_EMULATORS === "true";
 
 export const app = initializeApp(
   usingEmulators ? { ...firebaseConfig, apiKey: firebaseConfig.apiKey || "demo-key", projectId: firebaseConfig.projectId || "demo-ourchat" } : firebaseConfig,
