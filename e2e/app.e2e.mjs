@@ -376,6 +376,24 @@ try {
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${SHOTS}/15-chat-media-desktop.png` });
 
+  log("changing the login email keeps the account, password and history");
+  await auth.updateUser("test-juliet", { email: "new.inbox@test.dev", displayName: "juliet@test.dev" });
+  const moved = await (await browser.newContext({ viewport: { width: 1280, height: 820 } })).newPage();
+  await moved.goto(BASE + "/");
+  await moved.getByLabel("Email").fill("new.inbox@test.dev");
+  await moved.getByLabel("Password", { exact: true }).fill(PW);
+  await moved.keyboard.press("Enter");
+  const oldOwn = moved.locator("#m-AAAAAAAAAAAAAAAAAAA1");
+  await oldOwn.waitFor();
+  const sideOf = async (l) => { const b = await l.locator("p").first().boundingBox(); return b.x > 640 ? "right" : "left"; };
+  assert.equal(await sideOf(oldOwn), "right", "her old messages are still hers");
+  assert.equal(await sideOf(moved.locator("#m-AAAAAAAAAAAAAAAAAAA2")), "left");
+  await moved.getByLabel("Message", { exact: true }).fill("After the change");
+  await moved.keyboard.press("Enter");
+  const after = await until("message after change", find((d) => d.text === "After the change"));
+  assert.equal(after.data().sender, "juliet@test.dev", "the old app still recognises her");
+  await page.getByText("Juliet", { exact: true }).first().waitFor();
+
   // ---------- Nothing was deleted by the app ----------
   log("the app deleted nothing");
   const all = (await db.collection("messages").get()).docs.map((d) => d.id);

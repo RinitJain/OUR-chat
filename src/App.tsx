@@ -1,4 +1,3 @@
-import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router";
 import { Loader2 } from "lucide-react";
 import { AuthProvider, useAuth } from "./auth/AuthContext";
@@ -6,11 +5,14 @@ import { ChatProvider } from "./chat/ChatContext";
 import { ConfirmProvider } from "./components/Confirm";
 import { ToastProvider } from "./components/Toast";
 import { ThemeProvider } from "./theme/ThemeContext";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+// Loaded together on purpose: a tab that was open during an update would
+// otherwise ask for page files that no longer exist, and go blank.
+import ChatPage from "./pages/ChatPage";
 import LoginPage from "./pages/LoginPage";
+import MemoriesPage from "./pages/MemoriesPage";
+import SettingsPage from "./pages/SettingsPage";
 
-const ChatPage = lazy(() => import("./pages/ChatPage"));
-const MemoriesPage = lazy(() => import("./pages/MemoriesPage"));
-const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 
 function Splash() {
   return (
@@ -27,7 +29,7 @@ function Private() {
   if (!me) return <Navigate to="/" replace />;
   return (
     <ChatProvider key={me.uid} me={me}>
-      <Suspense fallback={<Splash />}><Outlet /></Suspense>
+      <Outlet />
     </ChatProvider>
   );
 }
@@ -51,6 +53,7 @@ function Routed() {
 export default function App() {
   return (
     <ThemeProvider>
+      <ErrorBoundary>
       <ToastProvider>
         <ConfirmProvider>
           <AuthProvider>
@@ -60,6 +63,7 @@ export default function App() {
           </AuthProvider>
         </ConfirmProvider>
       </ToastProvider>
+      </ErrorBoundary>
     </ThemeProvider>
   );
 }
