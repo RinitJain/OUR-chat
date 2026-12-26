@@ -1,51 +1,54 @@
 import * as functions from "firebase-functions/v1";
-import * as admin from "firebase-admin";
+import {initializeApp} from "firebase-admin/app";
+import {getFirestore} from "firebase-admin/firestore";
+import {getStorage} from "firebase-admin/storage";
+import {cleanupExpired, findOrphans} from "./cleanup";
 
-admin.initializeApp();
-const db = admin.firestore();
+initializeApp();
 
-export const deleteOldMessages = functions.pubsub
-  .schedule("every 6 hours")
+// Named here because the function was first deployed before the project had a
+// bucket, so its built-in config doesn't know about one.
+const MEDIA_BUCKET = process.env.MEDIA_BUCKET ||
+  "ourchat-5b2e1.firebasestorage.app";
+
+/**
+ * Same name, same schedule, same rule as the original deleteOldMessages, so
+ * it deploys in place over the existing function. Still a 1st-gen scheduled
+ * function on purpose: switching to 2nd gen needs a delete-then-create,
+ * which would leave a gap with no cleanup.
+ *
+ * Set CLEANUP_DRY_RUN=true (functions/.env) to only report what would go.
+ */
+export const deleteOldMessages = functions
+  .runWith({timeoutSeconds: 300, memory: "256MB"})
+  .pubsub.schedule("every 6 hours")
   .timeZone("Asia/Kolkata")
-  .onRun(async (_context) => {
-    console.log("🔥 Scheduled deletion function triggered");
+  .onRun(async () => {
+    const dryRun = process.env.CLEANUP_DRY_RUN === "true";
+    const bucket = getStorage().bucket(MEDIA_BUCKET);
+    const deleteMedia = async (id: string) => {
+      await bucket.deleteFiles({prefix: `media/${id}/`});
+    };
+    const result = await cleanupExpired(getFirestore(), Date.now(), {
+      dryRun,
+      deleteMedia,
+    });
+    // Counts only. Never message content.
+    functions.logger.info("cleanup finished", result);
 
-    const now = Date.now();
-    const twentyFourHoursAgo = now - 24 * 60 * 60 * 1000;
-
-    const snapshot = await db.collection("messages")
-      .where("timestamp", "<", new Date(twentyFourHoursAgo))
-      .orderBy("timestamp", "asc")
-      .get(); // Removed .limit()
-
-    let deletedCount = 0;
-    const batchSize = 500;
-    let batch = db.batch();
-
-    for (const doc of snapshot.docs) {
-      const data = doc.data();
-      const isStarred = data.star === true;
-
-      if (!isStarred) {
-        batch.delete(doc.ref);
-        deletedCount++;
-
-        console.log(`🗑️ Deleting: ${doc.id} - ${data.text}`);
-
-        // Commit in batches of 500
-        if (deletedCount % batchSize === 0) {
-          await batch.commit();
-          console.log(`🚀 Batch of ${batchSize} deletions committed.`);
-          batch = db.batch();
-        }
-      }
+    // Separate, so trouble with files never affects the 24-hour rule.
+    try {
+      const [files] = await bucket.getFiles({prefix: "media/"});
+      const orphans = await findOrphans(getFirestore(), Date.now(),
+        files.map((f) => ({
+          path: f.name,
+          createdMs: Date.parse(String(f.metadata.timeCreated)),
+        })));
+      if (!dryRun) for (const id of orphans) await deleteMedia(id);
+      functions.logger.info("leftover files", {dryRun, count: orphans.length});
+    } catch (err) {
+      functions.logger.warn("leftover files not checked",
+        {code: (err as {code?: unknown}).code ?? "unknown"});
     }
-
-    if (deletedCount % batchSize !== 0) {
-      await batch.commit();
-      console.log("🚀 Final batch committed.");
-    }
-
-    console.log(`✅ Deleted ${deletedCount} old messages.`);
     return null;
   });

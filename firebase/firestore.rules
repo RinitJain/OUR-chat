@@ -1,0 +1,83 @@
+rules_version = '2';
+
+// Deliberately not referenced from firebase.json, so a `firebase deploy` can't
+// publish it with the placeholder uids. It is published by ops/firebase-media.mjs,
+// which fills in the two real ones. Test first: npm run test:firebase
+//
+// Both the old app and the new app must keep working under these rules.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isMember() {
+      return request.auth != null
+        && request.auth.uid in ['ROMEO_UID_PLACEHOLDER', 'JULIET_UID_PLACEHOLDER'];
+    }
+
+    function optionalString(d, key, max) {
+      return !(key in d) || d[key] == null || (d[key] is string && d[key].size() <= max);
+    }
+
+    // Files live in Storage under media/{messageId}/ and nowhere else.
+    function validMedia(m, messageId) {
+      return m is map
+        && m.keys().hasAll(['path', 'contentType', 'name', 'sizeBytes'])
+        && m.keys().hasOnly(['path', 'thumbPath', 'contentType', 'name', 'sizeBytes', 'width', 'height', 'durationSec'])
+        && m.path is string && m.path.matches('media/' + messageId + '/[A-Za-z0-9._-]+')
+        && (m.get('thumbPath', null) == null
+            || (m.thumbPath is string && m.thumbPath.matches('media/' + messageId + '/[A-Za-z0-9._-]+')))
+        && m.contentType is string && m.contentType.size() <= 200
+        && m.name is string && m.name.size() <= 200
+        && m.sizeBytes is number && m.sizeBytes > 0;
+    }
+
+    // A new message from either app. The old app writes sender, text,
+    // replyTo, timestamp and star; the new app adds the rest.
+    function validNewMessage(d, messageId) {
+      return d.keys().hasAll(['text', 'timestamp', 'star'])
+        && d.keys().hasOnly(['sender', 'text', 'replyTo', 'timestamp', 'star',
+                             'senderUid', 'type', 'schemaVersion', 'replyPreview', 'caption',
+                             'media', 'snap'])
+        && d.text is string && d.text.size() > 0 && d.text.size() <= 50000
+        && d.timestamp == request.time
+        && d.star == false
+        && optionalString(d, 'sender', 320)
+        && optionalString(d, 'replyTo', 64)
+        && optionalString(d, 'caption', 500)
+        && (!('senderUid' in d) || d.senderUid == request.auth.uid)
+        && (!('type' in d) || d.type in ['text', 'image', 'video', 'file'])
+        && (('media' in d) == (d.get('type', 'text') != 'text'))
+        && (!('media' in d) || validMedia(d.media, messageId))
+        && (!('snap' in d) || (d.snap == true && d.type in ['image', 'video'] && 'senderUid' in d))
+        && (!('replyPreview' in d) || (d.replyPreview is map
+              && d.replyPreview.keys().hasOnly(['text', 'sender'])
+              && d.replyPreview.text is string && d.replyPreview.text.size() <= 280));
+    }
+
+    match /messages/{messageId} {
+      allow read: if isMember();
+      allow create: if isMember() && validNewMessage(request.resource.data, messageId);
+
+      // Only the star and the memory caption can change after sending, plus
+      // "opened" on a snap: once, by the person who received it, at server time.
+      function opensSnap() {
+        return resource.data.get('snap', false) == true
+          && resource.data.get('openedAt', null) == null
+          && resource.data.senderUid != request.auth.uid
+          && request.resource.data.openedAt == request.time;
+      }
+      allow update: if isMember()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['star', 'caption', 'openedAt'])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['openedAt']) || opensSnap())
+        && request.resource.data.star is bool
+        && optionalString(request.resource.data, 'caption', 500);
+
+      // Nobody deletes from the app. Only the server cleanup (Admin SDK,
+      // which bypasses rules) removes unstarred messages after 24 hours.
+      allow delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
