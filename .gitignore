@@ -10,5 +10,5 @@ firebase-debug*.log
 firestore-debug.log
 ui-debug.log
 test-results/
-firebase/test/.generated.rules
+firebase/test/.generated.*
 e2e/.screens/

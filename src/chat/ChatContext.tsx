@@ -10,6 +10,8 @@ import {
   updateDoc,
 } from "firebase/firestore";
 import { db, MESSAGES } from "../lib/firebase";
+import { useUploads, type Upload } from "../media/useUploads";
+import type { PreparedMedia } from "../media/prepare";
 import { buildTextMessage, normalizeMessage, sortMessages, type ChatMessage, type Me } from "../lib/messages";
 
 /** A send the server refused (e.g. permissions). Kept, on this device, until it goes through or is discarded. */
@@ -31,6 +33,13 @@ interface ChatValue {
   discard: (id: string) => void;
   setStar: (id: string, star: boolean) => Promise<void>;
   setCaption: (id: string, caption: string) => Promise<void>;
+  /** Photos, videos and documents on their way out. */
+  uploads: Upload[];
+  sendMedia: (items: PreparedMedia[], opts: { note: string; snap: boolean; replyTo: ChatMessage | null }) => void;
+  retryUpload: (id: string) => void;
+  discardUpload: (id: string) => void;
+  /** Marks a received snap as opened. It can't be viewed again unless it's starred. */
+  markOpened: (id: string) => Promise<void>;
 }
 
 const ChatContext = createContext<ChatValue | null>(null);
@@ -130,11 +139,23 @@ export function ChatProvider({ me, children }: { me: Me; children: ReactNode }) 
     await updateDoc(doc(db, MESSAGES, id), { caption: clean || null });
   }, []);
 
+  const markOpened = useCallback(async (id: string) => {
+    await updateDoc(doc(db, MESSAGES, id), { openedAt: serverTimestamp() });
+  }, []);
+
+  const { uploads: allUploads, sendMedia, retryUpload, discardUpload } = useUploads(me);
+
   const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
 
+  // Once the message itself is in the list, its upload bubble steps aside.
+  const uploads = useMemo(() => allUploads.filter((u) => !byId.has(u.item.id)), [allUploads, byId]);
+
   const value = useMemo(
-    () => ({ messages, byId, loading, error, failed, send, retry, discard, setStar, setCaption }),
-    [messages, byId, loading, error, failed, send, retry, discard, setStar, setCaption],
+    () => ({
+      messages, byId, loading, error, failed, send, retry, discard, setStar, setCaption,
+      uploads, sendMedia, retryUpload, discardUpload, markOpened,
+    }),
+    [messages, byId, loading, error, failed, send, retry, discard, setStar, setCaption, uploads, sendMedia, retryUpload, discardUpload, markOpened],
   );
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
 }

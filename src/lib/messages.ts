@@ -12,7 +12,20 @@
 export const MAX_TEXT_LENGTH = 4000;
 export const SCHEMA_VERSION = 2;
 
-export type MessageKind = "text" | "image" | "video";
+export type MediaKind = "image" | "video" | "file";
+export type MessageKind = "text" | MediaKind;
+
+/** A file in Firebase Storage, always under media/{messageId}/. */
+export interface MessageMedia {
+  path: string;
+  thumbPath: string | null;
+  contentType: string;
+  name: string;
+  sizeBytes: number;
+  width: number | null;
+  height: number | null;
+  durationSec: number | null;
+}
 
 export interface ReplyPreview {
   text: string;
@@ -34,6 +47,11 @@ export interface ChatMessage {
   /** Quoted text kept with the reply, so it still shows if the original is gone. */
   replyPreview: ReplyPreview | null;
   kind: MessageKind;
+  media: MessageMedia | null;
+  /** View-once photo or video. */
+  snap: boolean;
+  /** When the other person opened a snap. */
+  openedAt: number | null;
   caption: string | null;
   /** True while the write has not reached the server yet. */
   pending: boolean;
@@ -70,6 +88,51 @@ export function toMillis(v: unknown): number | null {
 // Firestore auto-ids are 20 characters from this alphabet.
 const AUTO_ID = /^[A-Za-z0-9]{20}$/;
 
+function asNumber(v: unknown): number | null {
+  return typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null;
+}
+
+function normalizeMedia(id: string, raw: unknown): MessageMedia | null {
+  if (!raw || typeof raw !== "object") return null;
+  const m = raw as Raw;
+  const path = asString(m.path);
+  if (!path?.startsWith(`media/${id}/`)) return null;
+  const thumb = asString(m.thumbPath);
+  return {
+    path,
+    thumbPath: thumb?.startsWith(`media/${id}/`) ? thumb : null,
+    contentType: asString(m.contentType) ?? "application/octet-stream",
+    name: asString(m.name) ?? "file",
+    sizeBytes: asNumber(m.sizeBytes) ?? 0,
+    width: asNumber(m.width),
+    height: asNumber(m.height),
+    durationSec: asNumber(m.durationSec),
+  };
+}
+
+/** The text stored when a media message has no note, so the old app shows something sensible. */
+const LABELS: Record<MediaKind, string> = { image: "📷 Photo", video: "🎥 Video", file: "📄 Document" };
+export const SNAP_LABEL = "👻 Snap";
+const MEDIA_LABELS = new Set([...Object.values(LABELS), SNAP_LABEL]);
+
+/** One line describing a message, for replies and previews. Never reveals a snap's note. */
+export function summaryOf(m: ChatMessage): string {
+  if (m.snap) return SNAP_LABEL;
+  if (m.text) return m.text;
+  if (m.kind === "file") return `📄 ${m.media?.name ?? "Document"}`;
+  return m.kind === "text" ? "" : LABELS[m.kind];
+}
+
+/**
+ * Who may look at a snap: the receiver once, and both of you once it's starred.
+ * The sender has already seen it, so for them it is only "Delivered" or "Opened".
+ */
+export function snapState(m: ChatMessage, mine: boolean): "ready" | "sent" | "opened" | "kept" {
+  if (m.starred) return "kept";
+  if (m.openedAt != null) return "opened";
+  return mine ? "sent" : "ready";
+}
+
 export function normalizeMessage(id: string, data: Raw, pending = false): ChatMessage {
   const text = asString(data.text) ?? asString(data.content) ?? "";
   const senderUid = asString(data.senderUid) ?? asString(data.senderId);
@@ -90,11 +153,12 @@ export function normalizeMessage(id: string, data: Raw, pending = false): ChatMe
   }
 
   const type = asString(data.type);
-  const kind: MessageKind = type === "image" || type === "video" ? type : "text";
+  const media = normalizeMedia(id, data.media);
+  const kind: MessageKind = media && (type === "image" || type === "video" || type === "file") ? type : "text";
 
   return {
     id,
-    text,
+    text: kind !== "text" && MEDIA_LABELS.has(text) ? "" : text,
     senderLabel,
     senderUid,
     createdAt: toMillis(data.timestamp),
@@ -102,6 +166,9 @@ export function normalizeMessage(id: string, data: Raw, pending = false): ChatMe
     replyToId,
     replyPreview,
     kind,
+    media,
+    snap: media != null && data.snap === true && kind !== "file",
+    openedAt: toMillis(data.openedAt),
     caption: asString(data.caption),
     pending,
   };
@@ -159,12 +226,40 @@ export function buildTextMessage({ me, text, replyTo, timestamp }: NewMessageInp
     type: "text",
     schemaVersion: SCHEMA_VERSION,
   };
-  if (replyTo) {
-    doc.replyPreview = {
-      text: replyTo.text.slice(0, 280),
-      sender: replyTo.senderLabel,
-    };
-  }
+  if (replyTo) doc.replyPreview = replyPreviewOf(replyTo);
+  return doc;
+}
+
+export function replyPreviewOf(m: ChatMessage): ReplyPreview {
+  return { text: summaryOf(m).slice(0, 280), sender: m.senderLabel };
+}
+
+export interface NewMediaInput {
+  me: Me;
+  kind: MediaKind;
+  media: MessageMedia;
+  note: string;
+  snap: boolean;
+  replyTo: { id: string; preview: ReplyPreview } | null;
+  timestamp: unknown;
+}
+
+/** Same shape as a text message, plus `media` and, for view-once, `snap`. */
+export function buildMediaMessage({ me, kind, media, note, snap, replyTo, timestamp }: NewMediaInput): Raw {
+  const isSnap = snap && kind !== "file";
+  const doc: Raw = {
+    sender: senderLabelFor(me),
+    text: cleanText(note).slice(0, MAX_TEXT_LENGTH) || (isSnap ? SNAP_LABEL : LABELS[kind]),
+    replyTo: replyTo?.id ?? null,
+    timestamp,
+    star: false,
+    senderUid: me.uid,
+    type: kind,
+    schemaVersion: SCHEMA_VERSION,
+    media: { ...media },
+  };
+  if (isSnap) doc.snap = true;
+  if (replyTo) doc.replyPreview = replyTo.preview;
   return doc;
 }
 

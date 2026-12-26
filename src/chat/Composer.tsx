@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, X } from "lucide-react";
-import { displayNameFromLabel, MAX_TEXT_LENGTH, type ChatMessage } from "../lib/messages";
+import { ArrowUp, Camera, FileText, Image as ImageIcon, Plus, X } from "lucide-react";
+import { displayNameFromLabel, MAX_TEXT_LENGTH, summaryOf, type ChatMessage } from "../lib/messages";
 
 interface Props {
   replyTo: ChatMessage | null;
   onCancelReply: () => void;
   onSend: (text: string) => void;
+  onPick: (files: File[]) => void;
+  onCamera: () => void;
 }
 
 const DRAFT_KEY = "ourchat.draft";
 
-export function Composer({ replyTo, onCancelReply, onSend }: Props) {
+export function Composer({ replyTo, onCancelReply, onSend, onPick, onCamera }: Props) {
   // The draft survives reloads, so a half-written message is never lost either.
   const [text, setText] = useState(() => {
     try {
@@ -20,6 +22,22 @@ export function Composer({ replyTo, onCancelReply, onSend }: Props) {
     }
   });
   const ref = useRef<HTMLTextAreaElement>(null);
+  const gallery = useRef<HTMLInputElement>(null);
+  const documents = useRef<HTMLInputElement>(null);
+  const [menu, setMenu] = useState(false);
+
+  useEffect(() => {
+    if (!menu) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenu(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menu]);
+
+  const picked = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = [...(e.target.files ?? [])];
+    e.target.value = ""; // so the same file can be picked again
+    if (files.length) onPick(files);
+  };
 
   useEffect(() => {
     try {
@@ -62,7 +80,7 @@ export function Composer({ replyTo, onCancelReply, onSend }: Props) {
               <p className="text-[11px] font-semibold text-accent">
                 Replying to {replyTo.senderLabel ? displayNameFromLabel(replyTo.senderLabel) : "message"}
               </p>
-              <p className="truncate text-[13px] text-muted">{replyTo.text}</p>
+              <p className="truncate text-[13px] text-muted">{summaryOf(replyTo)}</p>
             </div>
             <button type="button" onClick={onCancelReply} className="rounded-full p-1 text-muted hover:bg-surface-2 hover:text-fg" aria-label="Cancel reply">
               <X size={16} />
@@ -76,6 +94,25 @@ export function Composer({ replyTo, onCancelReply, onSend }: Props) {
             submit();
           }}
         >
+          <input ref={gallery} type="file" accept="image/*,video/*" multiple hidden onChange={picked} data-testid="pick-media" />
+          <input ref={documents} type="file" multiple hidden onChange={picked} data-testid="pick-file" />
+          <div className="relative flex shrink-0">
+            {menu && (
+              <>
+                <div className="fixed inset-0 z-10" onClick={() => setMenu(false)} />
+                <div className="animate-pop absolute bottom-14 left-0 z-20 w-52 overflow-hidden rounded-3xl bg-surface p-1.5 text-sm text-fg shadow-xl ring-1 ring-line">
+                  <button type="button" onClick={() => { setMenu(false); gallery.current?.click(); }} className="flex w-full items-center gap-3 rounded-2xl px-3 py-3 hover:bg-surface-2"><ImageIcon size={18} className="text-accent" /> Photo or video</button>
+                  <button type="button" onClick={() => { setMenu(false); documents.current?.click(); }} className="flex w-full items-center gap-3 rounded-2xl px-3 py-3 hover:bg-surface-2"><FileText size={18} className="text-accent" /> Document</button>
+                </div>
+              </>
+            )}
+            <button type="button" onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Add a photo, video or document" className="flex h-[46px] w-9 items-center justify-center rounded-full text-muted hover:text-fg">
+              <Plus size={23} className={`transition ${menu ? "rotate-45" : ""}`} />
+            </button>
+            <button type="button" onClick={onCamera} aria-label="Open camera" className="flex h-[46px] w-10 items-center justify-center rounded-full text-accent hover:brightness-110">
+              <Camera size={23} />
+            </button>
+          </div>
           <label htmlFor="composer" className="sr-only">Message</label>
           <textarea
             id="composer"
@@ -83,6 +120,14 @@ export function Composer({ replyTo, onCancelReply, onSend }: Props) {
             rows={1}
             value={text}
             onChange={(e) => setText(e.target.value)}
+            onPaste={(e) => {
+              const files = [...e.clipboardData.files];
+              // Word and Excel add a picture of the text; there, the text is what's meant.
+              if (files.length && !e.clipboardData.getData("text/plain")) {
+                e.preventDefault();
+                onPick(files);
+              }
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
@@ -91,7 +136,7 @@ export function Composer({ replyTo, onCancelReply, onSend }: Props) {
             }}
             placeholder="Message…"
             enterKeyHint="send"
-            className="scroll-thin max-h-40 min-h-[46px] flex-1 resize-none rounded-3xl bg-surface px-4 py-3 text-[15px] leading-snug text-fg outline-none ring-1 ring-line placeholder:text-muted focus:ring-2 focus:ring-accent"
+            className="scroll-thin max-h-40 min-h-[46px] min-w-0 flex-1 resize-none rounded-3xl bg-surface px-4 py-3 text-[15px] leading-snug text-fg outline-none ring-1 ring-line placeholder:text-muted focus:ring-2 focus:ring-accent"
           />
           <button
             type="submit"

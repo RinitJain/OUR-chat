@@ -1,5 +1,5 @@
-import { lazy, Suspense, type ReactNode } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+import { lazy, Suspense } from "react";
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router";
 import { Loader2 } from "lucide-react";
 import { AuthProvider, useAuth } from "./auth/AuthContext";
 import { ChatProvider } from "./chat/ChatContext";
@@ -21,13 +21,13 @@ function Splash() {
 }
 
 /** Signed-in area: one shared live subscription for chat, memories and settings. */
-function Private({ children }: { children: ReactNode }) {
+function Private() {
   const { me, ready } = useAuth();
   if (!ready) return <Splash />;
   if (!me) return <Navigate to="/" replace />;
   return (
-    <ChatProvider me={me}>
-      <Suspense fallback={<Splash />}>{children}</Suspense>
+    <ChatProvider key={me.uid} me={me}>
+      <Suspense fallback={<Splash />}><Outlet /></Suspense>
     </ChatProvider>
   );
 }
@@ -38,9 +38,11 @@ function Routed() {
   return (
     <Routes>
       <Route path="/" element={<LoginPage />} />
-      <Route path="/chat" element={<Private><ChatPage /></Private>} />
-      <Route path="/memories" element={<Private><MemoriesPage /></Private>} />
-      <Route path="/settings" element={<Private><SettingsPage /></Private>} />
+      <Route element={<Private />}>
+        <Route path="/chat" element={<ChatPage />} />
+        <Route path="/memories" element={<MemoriesPage />} />
+        <Route path="/settings" element={<SettingsPage />} />
+      </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

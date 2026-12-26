@@ -198,6 +198,12 @@ body {
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+@keyframes snap-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+.snap-progress { animation: snap-progress linear both; }
 .animate-twinkle { animation: twinkle 3.2s ease-in-out infinite; }
 .animate-float-up { animation: float-up 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .animate-heart { animation: heart-beat 2.4s ease-in-out infinite; }

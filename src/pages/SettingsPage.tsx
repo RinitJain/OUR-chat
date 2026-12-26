@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import { Check, ChevronLeft, Clock, Database, KeyRound, LogOut, Palette, Shield, Star, Trash2 } from "lucide-react";
+import { Check, ChevronLeft, Clock, Database, Ghost, KeyRound, LogOut, Palette, Shield, Star, Trash2 } from "lucide-react";
 import { useAuth } from "../auth/AuthContext";
 import { ChangePassword } from "../components/ChangePassword";
 import { useConfirm } from "../components/Confirm";
@@ -23,7 +23,8 @@ const RULES = [
   { icon: <Clock size={15} />, text: "Every message disappears 24 hours after it's sent, for both of you." },
   { icon: <Star size={15} />, text: "Starred messages are kept forever. Unstarring an old one asks first." },
   { icon: <Trash2 size={15} />, text: "Only the server deletes, every 6 hours. The app itself never deletes a message." },
-  { icon: <Database size={15} />, text: "Unsent messages wait on this device and send as soon as you're back online." },
+  { icon: <Ghost size={15} />, text: "Snaps open once, then close for good unless they're saved to Memories. Screenshots can't be blocked." },
+  { icon: <Database size={15} />, text: "Unsent messages, photos and files wait on this device and send as soon as you're back online." },
   { icon: <Shield size={15} />, text: "Your password is never stored by OURchat. Firebase keeps only a protected hash." },
 ];
 

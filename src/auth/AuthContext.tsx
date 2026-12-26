@@ -1,3 +1,4 @@
+import { outbox } from "../media/outbox";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   EmailAuthProvider,
@@ -52,7 +53,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       waitForPendingWrites(db).then(() => true),
       sleep(4000).then(() => false),
     ]);
-    if (!flushed && !force) return "pending-writes";
+    // Photos and files still uploading live in their own on-device queue.
+    const uid = auth.currentUser?.uid;
+    const unsent = uid ? await outbox.list(uid).catch(() => []) : [];
+    if ((!flushed || unsent.length > 0) && !force) return "pending-writes";
 
     await signOut(auth);
     if (flushed) {

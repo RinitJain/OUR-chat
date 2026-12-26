@@ -14,8 +14,8 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:firebase": "npm --prefix functions run build && node firebase/test/prepare-rules.mjs && npx -y firebase-tools@16 emulators:exec --config firebase/emulator.firebase.json --project demo-ourchat --only auth,firestore \"node --test firebase/test/emulator.test.mjs\"",
-    "test:e2e": "npm --prefix functions run build && node firebase/test/prepare-rules.mjs && npx -y firebase-tools@16 emulators:exec --config firebase/emulator.firebase.json --project demo-ourchat --only auth,firestore \"node e2e/app.e2e.mjs\""
+    "test:firebase": "npm --prefix functions run build && node firebase/test/prepare-rules.mjs && npx -y firebase-tools@16 emulators:exec --config firebase/emulator.firebase.json --project demo-ourchat --only auth,firestore,storage \"node --test firebase/test/emulator.test.mjs\"",
+    "test:e2e": "npm --prefix functions run build && node firebase/test/prepare-rules.mjs && npx -y firebase-tools@16 emulators:exec --config firebase/emulator.firebase.json --project demo-ourchat --only auth,firestore,storage \"node e2e/app.e2e.mjs\""
   },
   "dependencies": {
     "@fontsource-variable/fraunces": "^5.3.2",

@@ -11,6 +11,7 @@ import {
   persistentLocalCache,
   persistentMultipleTabManager,
 } from "firebase/firestore";
+import { connectStorageEmulator, getStorage } from "firebase/storage";
 
 // Read each variable by its full name. Passing `import.meta.env` around as an
 // object makes Vite embed every build variable in the public bundle.
@@ -27,7 +28,7 @@ const firebaseConfig = {
 export const usingEmulators = import.meta.env.VITE_USE_EMULATORS === "true";
 
 export const app = initializeApp(
-  usingEmulators ? { ...firebaseConfig, apiKey: firebaseConfig.apiKey || "demo-key", projectId: firebaseConfig.projectId || "demo-ourchat" } : firebaseConfig,
+  usingEmulators ? { ...firebaseConfig, apiKey: firebaseConfig.apiKey || "demo-key", projectId: firebaseConfig.projectId || "demo-ourchat", storageBucket: "demo-ourchat.appspot.com" } : firebaseConfig,
 );
 
 // Firebase keeps the session itself (IndexedDB). Nothing about the user or
@@ -43,9 +44,12 @@ export const db = initializeFirestore(app, {
   localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
 });
 
+export const storage = getStorage(app);
+
 if (usingEmulators) {
   connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
   connectFirestoreEmulator(db, "127.0.0.1", 8080);
+  connectStorageEmulator(storage, "127.0.0.1", 9199);
 }
 
 /** The one collection both the old and the new app share. Never renamed. */

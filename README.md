@@ -62,3 +62,11 @@ The end-to-end run signs in, checks both old message shapes, sends, replies, sta
 3. Put your two real user IDs into `firebase/firestore.rules`, run `npm run test:firebase`, then publish the rules.
 4. In the Firebase console, turn on **email enumeration protection** and turn off **public sign-ups** for email/password.
 5. Merge to `main` to make v2 the production site.
+
+## Photos, videos, documents and snaps
+
+- Files live in Firebase Storage under `media/{messageId}/`, readable only by the two accounts (`firebase/storage.rules`). Download links contain a secret token, so don't share them.
+- Photos are shrunk to 1600 px on the device, which also strips location data. Videos: 60 seconds, 50 MB. Documents: 50 MB.
+- Unsent media waits in IndexedDB (`src/media/outbox.ts`) and resumes on the next visit.
+- A snap is view-once in the app. The file itself stays until the 24-hour cleanup, and screenshots can't be blocked. Saving a snap stars it, which keeps it in Memories.
+- One-time setup of the live project: `node ops/firebase-media.mjs` in Google Cloud Shell. Then deploy the cleanup function, which also removes files.

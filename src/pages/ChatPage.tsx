@@ -5,18 +5,23 @@ import { useAuth } from "../auth/AuthContext";
 import { Avatar } from "../components/Avatar";
 import { useChat } from "../chat/ChatContext";
 import { Composer } from "../chat/Composer";
-import { FailedBubble, MessageBubble } from "../chat/MessageBubble";
+import { FailedBubble, MessageBubble, UploadBubble } from "../chat/MessageBubble";
 import { useStarToggle } from "../chat/useStarToggle";
+import { CameraView } from "../media/CameraView";
+import type { PreparedMedia } from "../media/prepare";
+import { SendSheet, type Picked } from "../media/SendSheet";
+import { SnapViewer } from "../media/SnapViewer";
+import { Viewer } from "../media/Viewer";
 import { useNow } from "../hooks/useNow";
 import { dayLabel, sameDay } from "../lib/dates";
-import { isMine, partnerName, type ChatMessage } from "../lib/messages";
+import { isMine, partnerName, snapState, summaryOf, type ChatMessage } from "../lib/messages";
 
 const GROUP_GAP = 5 * 60 * 1000;
 const NEAR_BOTTOM = 140;
 
 export default function ChatPage() {
   const { me } = useAuth();
-  const { messages, byId, loading, error, failed, send, retry, discard } = useChat();
+  const { messages, byId, loading, error, failed, send, retry, discard, uploads, sendMedia, retryUpload, discardUpload } = useChat();
   const { toggle, keep } = useStarToggle();
   const now = useNow();
 
@@ -26,12 +31,23 @@ export default function ChatPage() {
   const [atBottom, setAtBottom] = useState(true);
   const [unseen, setUnseen] = useState(0);
 
+  const [camera, setCamera] = useState(false);
+  const [sheet, setSheet] = useState<{ picked: Picked[]; fromCamera: boolean } | null>(null);
+  const [viewingId, setViewingId] = useState<string | null>(null);
+  const [snaps, setSnaps] = useState<ChatMessage[] | null>(null);
+
   const scroller = useRef<HTMLDivElement>(null);
   const didInitialScroll = useRef(false);
   const lastCount = useRef(0);
 
   const partner = useMemo(() => (me ? partnerName(messages, me) : null), [messages, me]);
   const keptCount = useMemo(() => messages.filter((m) => m.starred).length, [messages]);
+
+  const viewing = viewingId ? byId.get(viewingId) : undefined;
+  const newSnaps = useMemo(
+    () => (me ? messages.filter((m) => m.snap && !m.pending && !isMine(m, me) && snapState(m, false) === "ready") : []),
+    [messages, me],
+  );
 
   const scrollToBottom = useCallback((smooth: boolean) => {
     const el = scroller.current;
@@ -77,6 +93,30 @@ export default function ChatPage() {
     window.setTimeout(() => setHighlightId((h) => (h === id ? null : h)), 1600);
   }, []);
 
+  // Keep an upload in view as it starts.
+  const uploadCount = uploads.length;
+  useEffect(() => {
+    if (uploadCount) requestAnimationFrame(() => scrollToBottom(true));
+  }, [uploadCount, scrollToBottom]);
+
+  const onCapture = useCallback((p: Picked) => {
+    setCamera(false);
+    setSheet({ picked: [p], fromCamera: true });
+  }, []);
+  const closeSnaps = useCallback(() => setSnaps(null), []);
+
+  const openMedia = (m: ChatMessage) => {
+    if (m.snap && !m.starred) {
+      if (me && !isMine(m, me) && m.openedAt == null) setSnaps([m]);
+    } else setViewingId(m.id);
+  };
+
+  const onSendMedia = (items: PreparedMedia[], note: string, snap: boolean) => {
+    sendMedia(items, { note, snap, replyTo });
+    setSheet(null);
+    setReplyTo(null);
+  };
+
   const onSend = (text: string) => {
     send(text, replyTo);
     setReplyTo(null);
@@ -90,10 +130,15 @@ export default function ChatPage() {
       {/* Header */}
       <header className="z-10 border-b border-line bg-bg/80 pt-safe backdrop-blur-xl">
         <div className="mx-auto flex max-w-2xl items-center gap-3 px-4 py-2.5">
-          <Avatar name={partner ?? "♥"} size={38} ring />
+          {newSnaps.length > 0 ? (
+            <button type="button" onClick={() => setSnaps(newSnaps)} className="relative rounded-full" aria-label={`View ${newSnaps.length} new ${newSnaps.length === 1 ? "snap" : "snaps"}`}>
+              <Avatar name={partner ?? "♥"} size={38} ring />
+              <span className="bg-accent-gradient absolute -bottom-1 -right-1 min-w-[18px] rounded-full px-1 text-center text-[10px] font-bold leading-[18px] text-on-accent ring-2 ring-bg">{newSnaps.length}</span>
+            </button>
+          ) : <Avatar name={partner ?? "♥"} size={42} />}
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-[15px] font-semibold leading-tight">{partner ?? "OURchat"}</h1>
-            <p className="truncate text-xs text-muted">Disappears in 24h · ★ keeps it</p>
+            <p className={`truncate text-xs ${newSnaps.length ? "font-medium text-accent" : "text-muted"}`}>{newSnaps.length ? `${newSnaps.length === 1 ? "New snap" : `${newSnaps.length} new snaps`} · tap the ring` : "Disappears in 24h · ★ keeps it"}</p>
           </div>
           <Link to="/memories" className="relative rounded-full p-2.5 text-fg hover:bg-surface-2" aria-label={`Memories, ${keptCount} kept`}>
             <Sparkles size={21} />
@@ -119,7 +164,7 @@ export default function ChatPage() {
               </div>
             )}
             {error && <p className="mx-auto my-6 max-w-sm rounded-2xl bg-danger/10 px-4 py-3 text-center text-sm text-danger ring-1 ring-danger/30">{error}</p>}
-            {!loading && !error && messages.length === 0 && failed.length === 0 && (
+            {!loading && !error && messages.length === 0 && failed.length === 0 && uploads.length === 0 && (
               <div className="py-24 text-center">
                 <p className="font-serif text-2xl italic text-fg">Say something sweet.</p>
                 <p className="mt-2 text-sm text-muted">Messages disappear after 24 hours. Star the ones you want to keep.</p>
@@ -136,7 +181,7 @@ export default function ChatPage() {
 
               const target = m.replyToId ? byId.get(m.replyToId) : undefined;
               const quoted = target
-                ? { text: target.text, sender: target.senderLabel, id: target.id }
+                ? { text: summaryOf(target), sender: target.senderLabel, id: target.id }
                 : m.replyPreview
                   ? { ...m.replyPreview, id: null }
                   : m.replyToId
@@ -163,11 +208,15 @@ export default function ChatPage() {
                     onToggleStar={() => void toggle(m)}
                     onKeep={() => void keep(m)}
                     onJumpTo={jumpTo}
+                    onOpen={() => openMedia(m)}
                   />
                 </Fragment>
               );
             })}
 
+            {uploads.map((u) => (
+              <UploadBubble key={u.item.id} upload={u} onRetry={() => retryUpload(u.item.id)} onDiscard={() => discardUpload(u.item.id)} />
+            ))}
             {failed.map((f) => (
               <FailedBubble key={f.id} text={f.text} error={f.error} onRetry={() => retry(f.id)} onDiscard={() => discard(f.id)} />
             ))}
@@ -185,7 +234,23 @@ export default function ChatPage() {
         )}
       </div>
 
-      <Composer replyTo={replyTo} onCancelReply={() => setReplyTo(null)} onSend={onSend} />
+      <Composer replyTo={replyTo} onCancelReply={() => setReplyTo(null)} onSend={onSend}
+        onPick={(files) => setSheet({ picked: files.map((file) => ({ file, name: file.name })), fromCamera: false })}
+        onCamera={() => setCamera(true)}
+      />
+
+      {camera && <CameraView onCapture={onCapture} onClose={() => setCamera(false)} />}
+      {sheet && (
+        <SendSheet
+          picked={sheet.picked}
+          fromCamera={sheet.fromCamera}
+          onRetake={sheet.fromCamera ? () => { setSheet(null); setCamera(true); } : undefined}
+          onClose={() => setSheet(null)}
+          onSend={onSendMedia}
+        />
+      )}
+      {snaps && <SnapViewer snaps={snaps} onClose={closeSnaps} />}
+      {viewing?.media && <Viewer key={viewing.id} msg={viewing} mine={isMine(viewing, me)} onClose={() => setViewingId(null)} onToggleStar={() => void toggle(viewing)} />}
     </div>
   );
 }

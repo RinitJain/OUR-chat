@@ -24,6 +24,8 @@ export interface CleanupResult {
   deleted: number;
   /** Message ids with media whose files were removed. */
   mediaFolders: number;
+  /** Media folders that could not be removed (the messages are gone). */
+  mediaFailed: number;
   cutoff: string;
 }
 
@@ -31,6 +33,45 @@ export interface CleanupOptions {
   dryRun?: boolean;
   /** Called with the message id for each deleted message that had media. */
   deleteMedia?: (messageId: string) => Promise<void>;
+}
+
+/** How long files without a message are left alone. Generous on purpose: a
+ * phone that is offline may still be holding the message for them. */
+export const ORPHAN_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+export interface MediaFile {
+  /** media/{messageId}/{file} */
+  path: string;
+  createdMs: number;
+}
+
+/**
+ * Message ids whose files have no message any more: an earlier removal failed,
+ * or an upload was cancelled. Any doubt means the files stay.
+ * @param {Firestore} db Firestore instance.
+ * @param {number} now Current time in ms.
+ * @param {MediaFile[]} files Everything under media/.
+ * @return {Promise<string[]>} Message ids whose folder can go.
+ */
+export async function findOrphans(
+  db: Firestore,
+  now: number,
+  files: MediaFile[],
+): Promise<string[]> {
+  const newest = new Map<string, number>();
+  for (const f of files) {
+    const id = /^media\/([A-Za-z0-9_-]+)\/[^/]+$/.exec(f.path)?.[1];
+    if (!id) continue;
+    const created = Number.isFinite(f.createdMs) ? f.createdMs : now;
+    newest.set(id, Math.max(newest.get(id) ?? 0, created));
+  }
+  const orphans: string[] = [];
+  for (const [id, created] of newest) {
+    if (now - created < ORPHAN_AGE_MS) continue;
+    // Throws when the database can't answer, so nothing is removed then.
+    if (!(await db.doc(`messages/${id}`).get()).exists) orphans.push(id);
+  }
+  return orphans;
 }
 
 /**
@@ -60,6 +101,7 @@ export async function cleanupExpired(
     keptStarred: snap.size - toDelete.length,
     deleted: toDelete.length,
     mediaFolders: 0,
+    mediaFailed: 0,
     cutoff: cutoff.toISOString(),
   };
   if (dryRun || toDelete.length === 0) return result;
@@ -77,8 +119,13 @@ export async function cleanupExpired(
   if (deleteMedia) {
     for (const d of toDelete) {
       if (d.get("media") != null) {
-        await deleteMedia(d.id);
-        result.mediaFolders++;
+        try {
+          await deleteMedia(d.id);
+          result.mediaFolders++;
+        } catch {
+          // One stuck file must not stop the rest.
+          result.mediaFailed++;
+        }
       }
     }
   }
