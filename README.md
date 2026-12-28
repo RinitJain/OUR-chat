@@ -6,7 +6,7 @@ A private chat for two. Every message disappears 24 hours after it's sent, unles
 
 ## What's in v2
 
-- **Login:** the Romeo & Juliet night-sky page, with a show/hide password toggle and a password reset by email. The fields carry the right `autocomplete` hints, so Chrome and other password managers save and suggest passwords properly.
+- **Login:** the Rinit & Nidhi night-sky page, with a show/hide password toggle and a password reset by email. The fields carry the right `autocomplete` hints, so Chrome and other password managers save and suggest passwords properly.
 - **Chat:** gradient bubbles, replies (tap a quote to jump to the original), day separators, and a timer under every unstarred message. Tap the hourglass, or double-tap the message, to keep it. Messages from the other person arrive live.
 - **Memories:** everything starred, grouped by month, with a note on each and a "Disappearing soon" row with one-tap Keep.
 - **Settings:** six themes (Midnight, Classic, Love, Fight, Sorry, Sunset), a password change, a plain list of how OURchat keeps things, and log out.

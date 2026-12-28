@@ -69,13 +69,13 @@ export default function LoginPage() {
             <Heart size={11} className="fill-rose-400 text-rose-400" /> OURchat
           </p>
           <h1 className="font-serif text-[44px] font-light leading-none tracking-tight sm:text-[52px]">
-            <span className="italic">Romeo</span>
+            <span className="italic">Rinit</span>
             <Heart
               className="animate-heart mx-3 inline-block -translate-y-1.5 fill-rose-500 text-rose-500 drop-shadow-[0_0_14px_rgba(244,63,94,0.7)]"
               size={28}
               aria-label="and"
             />
-            <span className="italic">Juliet</span>
+            <span className="italic">Nidhi</span>
           </h1>
           <blockquote className="mx-auto mt-5 max-w-[300px] font-serif text-[15px] italic leading-relaxed text-white/60">
             “My bounty is as boundless as the sea, my love as deep.”
